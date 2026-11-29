@@ -16,6 +16,8 @@
 // - frame: sliced into a small 9-slice atlas (top-left corner, top edge,
 //   left edge; the other corners/edges are mirrored in Lua) and a 3-slice
 //   healthbar slot.
+// - medallion: the gold ring (src/frames/ring.png) around unit portraits
+//   and on the small badges (level, class icon), and a round mask.
 
 const sharp = require("sharp");
 const fs = require("fs");
@@ -263,33 +265,56 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
   }
 
   // ------------------------------------------------------------ medallion
-  // The gold ring around the unit portrait / class icon (src/frames/medallion.png,
-  // real transparency). Centred on its art (the spikes are symmetric) and
-  // scaled so the ring's band is 224 px across on a 256 canvas, leaving the
-  // spikes room. hole: the inner diameter, as a share of the texture size.
-  // Also a round mask (white disc) for what is shown inside it.
+  // The gold ring (src/frames/ring.png, real transparency) around the unit
+  // portrait / class icon (medallion) and the small badges on it (level,
+  // class icon). Cropped to its art and stretched into a circle (the source
+  // is slightly oval).
+  // - medallion.png (256): the ring 224 px across. hole: its inner
+  //   diameter, as a share of the texture size.
+  // - badge.png (128x64 atlas): the ring 62 px across on the left, a dark
+  //   disc to put under it on the right. badgeHole: the ring's inner
+  //   diameter, as a share of 64.
+  // Also a round mask (white disc) for what is shown inside them.
   {
-    const img = await load(path.join(SRC, "frames", "medallion.png"));
-    const a = (x, y) => img.data[(Math.round(y) * img.W + Math.round(x)) * 4 + 3];
-    const b = bbox(img, (i) => img.data[i + 3] > 40);
-    const cx = b.x + (b.w - 1) / 2, cy = b.y + (b.h - 1) / 2;
-    // Radii between the spikes (which sit at 0, 90, 180 and 270 degrees).
-    let inner = 0, outer = 0, n = 0;
-    for (const deg of [30, 60, 120, 150, 210, 240, 300, 330]) {
-      const t = deg * Math.PI / 180;
-      let rIn = null, rOut = null;
-      for (let r = 0; r < Math.min(img.W, img.H) / 2; r++) {
-        if (a(cx + r * Math.cos(t), cy + r * Math.sin(t)) > 128) { if (rIn === null) rIn = r; rOut = r; }
+    const src = await load(path.join(SRC, "frames", "ring.png"));
+    const rb = bbox(src, (i) => src.data[i + 3] > 40);
+    const art = crop(src, rb.x, rb.y, rb.w, rb.h);
+    // The ring d px across, centred on an s x s canvas, and its inner
+    // radius (averaged around it).
+    const ring = async (s, d) => {
+      const off = (s - d) / 2;
+      const img = canvas(s, s, [[await resize(art, d, d), off, off]]);
+      let sum = 0, count = 0;
+      for (let deg = 0; deg < 360; deg += 10) {
+        const t = deg * Math.PI / 180;
+        for (let r = 0; r < s / 2; r++) {
+          const x = Math.round(s / 2 + r * Math.cos(t)), y = Math.round(s / 2 + r * Math.sin(t));
+          if (img.data[(y * s + x) * 4 + 3] > 128) { sum += r; count++; break; }
+        }
       }
-      inner += rIn; outer += rOut; n++;
+      return { img, inner: sum / count };
+    };
+
+    const med = await ring(256, 224);
+    await save(med.img, path.join(OUT, "medallion.png"));
+    meta.medallion = { hole: r3(2 * med.inner / 256) };
+
+    const B = 64, badge = await ring(B, 62);
+    const atlas = canvas(2 * B, B, [[badge.img, 0, 0]]);
+    // Disc, reaching under the ring's inner edge: dark, a little lighter in
+    // the middle.
+    const R_IN = badge.inner;
+    for (let y = 0; y < B; y++) for (let x = 0; x < B; x++) {
+      const d = Math.hypot(x + 0.5 - B / 2, y + 0.5 - B / 2);
+      const dc = Math.min(1, Math.max(0, R_IN + 1.5 - d + 0.5));
+      if (dc <= 0) continue;
+      const g = 1 - d / (R_IN + 2);
+      const i = (y * 2 * B + B + x) * 4;
+      atlas.data[i] = Math.round(14 + 26 * g); atlas.data[i + 1] = Math.round(10 + 20 * g); atlas.data[i + 2] = Math.round(8 + 14 * g);
+      atlas.data[i + 3] = Math.round(235 * dc);
     }
-    inner /= n; outer /= n;
-    const side = Math.round(256 * outer / 112);
-    const pad = side;
-    const padded = canvas(img.W + 2 * pad, img.H + 2 * pad, [[img, pad, pad]]);
-    const sq = crop(padded, Math.round(cx + pad - side / 2), Math.round(cy + pad - side / 2), side, side);
-    await save(await resize(sq, 256, 256), path.join(OUT, "medallion.png"));
-    meta.medallion = { hole: r3(2 * inner / side) };
+    await save(atlas, path.join(OUT, "badge.png"));
+    meta.medallion.badgeHole = r3(2 * R_IN / B);
 
     const M = 64, disc = Buffer.alloc(M * M * 4);
     for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
@@ -311,7 +336,7 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
   for (const c of COMPACT_COLOURS) { const m = meta.backgrounds[`compact_${c}`]; lua.push(`    compact_${c} = { compact = true, aspect = ${m.aspect}, fill = { ${m.fill.join(", ")} } },`); }
   const m = meta.separator;
   lua.push("  },", `  separator = { top = ${m.top}, bottom = ${m.bottom}, left = ${m.left}, right = ${m.right}, aspect = ${m.aspect}, medallion = ${m.medallion} },`);
-  lua.push(`  medallion = { hole = ${meta.medallion.hole} },`);
+  lua.push(`  medallion = { hole = ${meta.medallion.hole}, badgeHole = ${meta.medallion.badgeHole} },`);
   lua.push("}", "");
   fs.writeFileSync(path.join(ROOT, "Media.lua"), lua.join("\n"));
   console.log(JSON.stringify(meta, null, 1));

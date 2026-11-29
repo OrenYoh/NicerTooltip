@@ -24,5 +24,5 @@ ns.Media = {
     compact_yellow = { compact = true, aspect = 1.5, fill = { 0.335, 0.191, 0.003 } },
   },
   separator = { top = 0.234, bottom = 0.75, left = 0.432, right = 0.58, aspect = 7.758, medallion = 0.148 },
-  medallion = { hole = 0.766 },
+  medallion = { hole = 0.782, badgeHole = 0.878 },
 }

@@ -246,6 +246,14 @@ local COMPACT_MEDALLION_X = 6            -- its centre from the tooltip's left e
 local COMPACT_INDENT = 30                -- left padding added for it
 local CLASS_ICONS = "Interface\\TargetingFrame\\UI-Classes-Circles"
 local CLASS_ICON_CROP = 0.06 -- share of each class icon cut from every side (its own rim)
+-- Badges (Show Portrait only): two small circles on the medallion's ring,
+-- between its spikes: the level (bottom-left, a skull for bosses) and the
+-- class icon (bottom-right, players). Both stay off the text.
+local BADGE_SIZE = 26                    -- their on-screen size
+local BADGE_OFFSET = 19                  -- their centres from the medallion's, on each axis
+local BADGE_FONT_SIZE = 13               -- the level's
+local BADGE_FILE = MEDIA .. "badge.png"  -- atlas: the ring (left), a dark disc (right)
+local SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
 
 local function CreateMedallion(skin, tooltip)
   -- Over the frame art and the text (ARTWORK), the ring over the picture.
@@ -264,6 +272,51 @@ local function CreateMedallion(skin, tooltip)
   picture:Hide()
   ring:Hide()
   skin.picture, skin.ring = picture, ring
+
+  -- The badges, in a child frame to be drawn over the medallion's ring.
+  local badges = CreateFrame("Frame", nil, tooltip)
+  badges:SetAllPoints(picture)
+  badges:Hide()
+  skin.badges = badges
+  local function Badge(dx, dy)
+    local badgeRing = badges:CreateTexture(nil, "OVERLAY")
+    badgeRing:SetTexture(BADGE_FILE)
+    badgeRing:SetTexCoord(0, 0.5, 0, 1)
+    badgeRing:SetSize(BADGE_SIZE, BADGE_SIZE)
+    badgeRing:SetPoint("CENTER", picture, "CENTER", dx, dy)
+    return badgeRing
+  end
+
+  local levelRing = Badge(-BADGE_OFFSET, -BADGE_OFFSET)
+  local disc = badges:CreateTexture(nil, "BACKGROUND")
+  disc:SetTexture(BADGE_FILE)
+  disc:SetTexCoord(0.5, 1, 0, 1)
+  disc:SetAllPoints(levelRing)
+  local skull = badges:CreateTexture(nil, "ARTWORK")
+  skull:SetTexture(SKULL)
+  skull:SetSize(BADGE_SIZE * 0.6, BADGE_SIZE * 0.6)
+  skull:SetPoint("CENTER", levelRing)
+  local level = badges:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  local font, _, flags = level:GetFont()
+  if font then
+    level:SetFont(font, BADGE_FONT_SIZE, flags)
+  end
+  level:SetPoint("CENTER", levelRing, "CENTER", 0.5, 0)
+  skin.level = { ring = levelRing, disc = disc, skull = skull, text = level }
+
+  local classRing = Badge(BADGE_OFFSET, -BADGE_OFFSET)
+  local icon = badges:CreateTexture(nil, "ARTWORK")
+  local iconSize = BADGE_SIZE * Media.medallion.badgeHole + 2 -- tucked under the ring
+  icon:SetSize(iconSize, iconSize)
+  icon:SetPoint("CENTER", classRing)
+  if badges.CreateMaskTexture and icon.AddMaskTexture then
+    local mask = badges:CreateMaskTexture()
+    mask:SetTexture(MEDIA .. "portrait_mask.png", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(icon)
+    icon:AddMaskTexture(mask)
+  end
+  icon:SetTexture(CLASS_ICONS)
+  skin.class = { ring = classRing, icon = icon }
 end
 
 local function CreateSlot(skin, tooltip)
@@ -443,8 +496,9 @@ end
 -- Makes room for the separator by turning line 1 into two lines.
 -- Returns true when the text changed (the tooltip then needs a new layout).
 -- Show Level (option): the unit's level after its name, "Name (60)" ("??"
--- for bosses). Kept before the separator gap; removed when the option is
--- turned off. Returns true when the text changed.
+-- for bosses), unless the portrait's badge shows it. Kept before the
+-- separator gap; removed when the option is turned off. Returns true when
+-- the text changed.
 local function ApplyNameLevel(skin, tooltip, unit)
   local line = GetLine(tooltip, 1)
   local text = line and safe(line:GetText())
@@ -459,8 +513,9 @@ local function ApplyNameLevel(skin, tooltip, unit)
   end
 
   local suffix
-  -- Compact (option): always, the level line is merged away.
-  if (db().showLevel or db().compact) and unit then
+  -- Compact (option): always, the level line is merged away. Never when the
+  -- level is on the portrait (see ApplyBadges).
+  if (db().showLevel or db().compact) and not skin.levelBadge and unit then
     local level = safe(UnitLevel(unit))
     if type(level) == "number" then
       suffix = " (" .. (level > 0 and level or "??") .. ")"
@@ -620,9 +675,26 @@ local function ApplyLogo(skin, tooltip, unit)
   return changed
 end
 
+-- A player's class icon texture coordinates in CLASS_ICONS, cropped to
+-- inside its rim; nil for NPCs or an unknown class.
+local function ClassIconCoords(unit)
+  if not safe(UnitIsPlayer(unit)) then
+    return nil
+  end
+  local _, class = UnitClass(unit)
+  class = safe(class)
+  local coords = class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
+  if not coords then
+    return nil
+  end
+  local l, r, t, b = coords[1], coords[2], coords[3], coords[4]
+  local dx, dy = (r - l) * CLASS_ICON_CROP, (b - t) * CLASS_ICON_CROP
+  return l + dx, r - dx, t + dy, b - dy
+end
+
 -- What the medallion shows for a unit, by the Portrait option: "portrait"
 -- (players too far away to be seen get their class icon), "class" (players
--- only), or nil. With the class icon, its texture coordinates too.
+-- only), or nil.
 local function MedallionContent(unit)
   local mode = db().portrait
   if not unit or mode == "hide" then
@@ -631,15 +703,37 @@ local function MedallionContent(unit)
   if mode == "portrait" and safe(UnitIsVisible(unit)) then
     return "portrait"
   end
-  if not safe(UnitIsPlayer(unit)) then
-    return nil
+  if ClassIconCoords(unit) then
+    return "class"
   end
-  local _, class = UnitClass(unit)
-  class = safe(class)
-  local coords = class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
-  if coords then
-    return "class", coords
+end
+
+-- The badges on a portrait: the level (a skull for bosses, nothing when
+-- it's unknown or secret) and, for players, the class icon. Sets
+-- skin.levelBadge when the level is shown.
+local function ApplyBadges(skin, unit, shown)
+  local level = shown and safe(UnitLevel(unit))
+  level = type(level) == "number" and level ~= 0 and level or nil
+  local badge = skin.level
+  skin.levelBadge = level ~= nil
+  badge.ring:SetShown(skin.levelBadge)
+  badge.disc:SetShown(skin.levelBadge)
+  badge.skull:SetShown(level ~= nil and level < 0)
+  badge.text:SetShown(level ~= nil and level > 0)
+  if level and level > 0 then
+    badge.text:SetText(level)
   end
+
+  local l, r, t, b
+  if shown then
+    l, r, t, b = ClassIconCoords(unit)
+  end
+  skin.class.ring:SetShown(l ~= nil)
+  skin.class.icon:SetShown(l ~= nil)
+  if l then
+    skin.class.icon:SetTexCoord(l, r, t, b)
+  end
+  skin.badges:SetShown(skin.levelBadge or l ~= nil)
 end
 
 -- Sets the tooltip's left padding (Blizzard leaves it at 0), keeping the
@@ -664,9 +758,9 @@ end
 local function ApplyMedallion(skin, tooltip, unit)
   local line = GetLine(tooltip, 1)
   local text = line and safe(line:GetText())
-  local content, coords
+  local content
   if text and text ~= "" then
-    content, coords = MedallionContent(unit)
+    content = MedallionContent(unit)
   end
 
   local picture = skin.picture
@@ -674,14 +768,13 @@ local function ApplyMedallion(skin, tooltip, unit)
     picture:SetTexCoord(0, 1, 0, 1)
     SetPortraitTexture(picture, unit)
   elseif content == "class" then
-    local l, r, t, b = coords[1], coords[2], coords[3], coords[4]
-    local dx, dy = (r - l) * CLASS_ICON_CROP, (b - t) * CLASS_ICON_CROP
     picture:SetTexture(CLASS_ICONS)
-    picture:SetTexCoord(l + dx, r - dx, t + dy, b - dy)
+    picture:SetTexCoord(ClassIconCoords(unit))
   end
   skin.medallion = content ~= nil
   picture:SetShown(skin.medallion)
   skin.ring:SetShown(skin.medallion)
+  ApplyBadges(skin, unit, content == "portrait")
 
   -- Top-left corner, or (compact) the middle of the left edge.
   local compact = db().compact and true or false
@@ -1206,10 +1299,12 @@ local function OnCleared(tooltip)
     skin.separator = false
     skin.theme = nil
     skin.medallion = false
+    skin.levelBadge = false
     skin.compactLine = nil
     skin.realmInfo = nil
     skin.picture:Hide()
     skin.ring:Hide()
+    skin.badges:Hide()
     LayoutSeparator(skin, tooltip)
   end
 end
