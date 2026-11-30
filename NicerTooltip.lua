@@ -254,10 +254,49 @@ local BADGE_OFFSET = 19                  -- their centres from the medallion's, 
 local BADGE_FONT_SIZE = 13               -- the level's
 local BADGE_FILE = MEDIA .. "badge.png"  -- atlas: the ring (left), a dark disc (right)
 local SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
+-- Elite and rare NPCs: Blizzard's dragons (the target frame's) around the
+-- medallion's ring, under the badges: gold for elites, silver for rares
+-- (elite or not). Mirrored: the body wraps the outer side, not the name.
+-- Retail and WoW Forever only, with different dragons each (the other
+-- clients don't have them). Sizes as on Blizzard's target frame, the same
+-- for both colours, around a portrait DRAGON_PORTRAIT wide; right and top:
+-- the portrait's centre from the dragon's top-right corner.
+local DRAGON_GOLD = "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold"
+local DRAGON_SILVER = "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Silver"
+local DRAGON_PORTRAIT = 58
+local DRAGON_RETAIL = { width = 80, height = 79, right = 44, top = 40 }
+local DRAGON_FOREVER = { width = 100, height = 100, right = 55, top = 49 }
+local IS_FOREVER = math.floor((select(4, GetBuildInfo())) / 1000) == 16
+-- By UnitClassification.
+local DRAGONS = { elite = DRAGON_GOLD, worldboss = DRAGON_GOLD, rare = DRAGON_SILVER, rareelite = DRAGON_SILVER }
+
+local function CreateDragon(tooltip, picture)
+  local d = IS_FOREVER and DRAGON_FOREVER or DRAGON_RETAIL
+  local scale = MEDALLION_SIZE * Media.medallion.hole / DRAGON_PORTRAIT
+  local dragon = NewTexture(tooltip, "OVERLAY", 7)
+  dragon:SetSize(d.width * scale, d.height * scale)
+  dragon:SetPoint("TOPLEFT", picture, "CENTER", -d.right * scale, d.top * scale)
+  dragon:Hide()
+  return dragon
+end
+
+-- Shows the dragon for a unit's classification, or hides it (no
+-- classification, not an elite or a rare, or a client without the dragon).
+local function ApplyDragon(dragon, classification)
+  local atlas = classification and DRAGONS[classification]
+  local info = atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas)
+  local file = info and (info.file or info.filename)
+  if file then
+    dragon:SetTexture(file)
+    dragon:SetTexCoord(info.rightTexCoord, info.leftTexCoord, info.topTexCoord, info.bottomTexCoord)
+  end
+  dragon:SetShown(file and true or false)
+end
 
 local function CreateMedallion(skin, tooltip)
-  -- Over the frame art and the text (ARTWORK), the ring over the picture.
-  local picture = NewTexture(tooltip, "OVERLAY", 6)
+  -- Over the frame art and the text (ARTWORK), the ring over the picture and
+  -- the dragon over the ring.
+  local picture = NewTexture(tooltip, "OVERLAY", 5)
   local size = MEDALLION_SIZE * Media.medallion.hole + 2 -- tucked under the ring
   picture:SetSize(size, size)
   if tooltip.CreateMaskTexture and picture.AddMaskTexture then
@@ -266,14 +305,15 @@ local function CreateMedallion(skin, tooltip)
     mask:SetAllPoints(picture)
     picture:AddMaskTexture(mask)
   end
-  local ring = NewTexture(tooltip, "OVERLAY", 7, MEDIA .. "medallion.png")
+  local ring = NewTexture(tooltip, "OVERLAY", 6, MEDIA .. "medallion.png")
   ring:SetSize(MEDALLION_SIZE, MEDALLION_SIZE)
   ring:SetPoint("CENTER", picture)
   picture:Hide()
   ring:Hide()
   skin.picture, skin.ring = picture, ring
+  skin.dragon = CreateDragon(tooltip, picture)
 
-  -- The badges, in a child frame to be drawn over the medallion's ring.
+  -- The badges, in a child frame to be drawn over the ring and the dragon.
   local badges = CreateFrame("Frame", nil, tooltip)
   badges:SetAllPoints(picture)
   badges:Hide()
@@ -774,6 +814,7 @@ local function ApplyMedallion(skin, tooltip, unit)
   skin.medallion = content ~= nil
   picture:SetShown(skin.medallion)
   skin.ring:SetShown(skin.medallion)
+  ApplyDragon(skin.dragon, skin.medallion and safe(UnitClassification(unit)))
   ApplyBadges(skin, unit, content == "portrait")
 
   -- Top-left corner, or (compact) the middle of the left edge.
@@ -1304,6 +1345,7 @@ local function OnCleared(tooltip)
     skin.realmInfo = nil
     skin.picture:Hide()
     skin.ring:Hide()
+    skin.dragon:Hide()
     skin.badges:Hide()
     LayoutSeparator(skin, tooltip)
   end
