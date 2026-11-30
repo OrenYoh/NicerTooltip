@@ -246,9 +246,9 @@ local COMPACT_MEDALLION_X = 6            -- its centre from the tooltip's left e
 local COMPACT_INDENT = 30                -- left padding added for it
 local CLASS_ICONS = "Interface\\TargetingFrame\\UI-Classes-Circles"
 local CLASS_ICON_CROP = 0.06 -- share of each class icon cut from every side (its own rim)
--- Badges (Show Portrait only): two small circles on the medallion's ring,
--- between its spikes: the level (bottom-left, a skull for bosses) and the
--- class icon (bottom-right, players). Both stay off the text.
+-- Badges: two small circles on the medallion's ring, between its spikes: the
+-- level (bottom-left, a skull for bosses) and, on a portrait, the class icon
+-- (bottom-right, players). Both stay off the text.
 local BADGE_SIZE = 26                    -- their on-screen size
 local BADGE_OFFSET = 19                  -- their centres from the medallion's, on each axis
 local BADGE_FONT_SIZE = 13               -- the level's
@@ -535,7 +535,7 @@ end
 -- Makes room for the separator by turning line 1 into two lines.
 -- Returns true when the text changed (the tooltip then needs a new layout).
 -- Show Level (option): the unit's level after its name, "Name (60)" ("??"
--- for bosses), unless the portrait's badge shows it. Kept before the
+-- for bosses), unless the medallion's badge shows it. Kept before the
 -- separator gap; removed when the option is turned off. Returns true when
 -- the text changed.
 local function ApplyNameLevel(skin, tooltip, unit)
@@ -553,7 +553,7 @@ local function ApplyNameLevel(skin, tooltip, unit)
 
   local suffix
   -- Compact (option): always, the level line is merged away. Never when the
-  -- level is on the portrait (see ApplyBadges).
+  -- level is on the medallion (see ApplyBadges).
   if (db().showLevel or db().compact) and not skin.levelBadge and unit then
     local level = safe(UnitLevel(unit))
     if type(level) == "number" then
@@ -747,11 +747,11 @@ local function MedallionContent(unit)
   end
 end
 
--- The badges on a portrait: the level (a skull for bosses, nothing when
--- it's unknown or secret) and, for players, the class icon. Sets
--- skin.levelBadge when the level is shown.
-local function ApplyBadges(skin, unit, shown)
-  local level = shown and safe(UnitLevel(unit))
+-- The medallion's badges, by its content (see MedallionContent): the level
+-- (a skull for bosses, nothing when it's unknown or secret) and, on players'
+-- portraits, the class icon. Sets skin.levelBadge when the level is shown.
+local function ApplyBadges(skin, unit, content)
+  local level = content and safe(UnitLevel(unit))
   level = type(level) == "number" and level ~= 0 and level or nil
   local badge = skin.level
   skin.levelBadge = level ~= nil
@@ -764,7 +764,7 @@ local function ApplyBadges(skin, unit, shown)
   end
 
   local l, r, t, b
-  if shown then
+  if content == "portrait" then
     l, r, t, b = ClassIconCoords(unit)
   end
   skin.class.ring:SetShown(l ~= nil)
@@ -814,7 +814,7 @@ local function ApplyMedallion(skin, tooltip, unit)
   picture:SetShown(skin.medallion)
   skin.ring:SetShown(skin.medallion)
   ApplyDragon(skin.dragon, skin.medallion and safe(UnitClassification(unit)))
-  ApplyBadges(skin, unit, content == "portrait")
+  ApplyBadges(skin, unit, content)
 
   -- Top-left corner, or (compact) the middle of the left edge.
   local compact = db().compact and true or false
