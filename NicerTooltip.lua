@@ -266,12 +266,11 @@ local DRAGON_SILVER = "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Silver"
 local DRAGON_PORTRAIT = 58
 local DRAGON_RETAIL = { width = 80, height = 79, right = 44, top = 40 }
 local DRAGON_FOREVER = { width = 100, height = 100, right = 55, top = 49 }
-local IS_FOREVER = math.floor((select(4, GetBuildInfo())) / 1000) == 16
 -- By UnitClassification.
 local DRAGONS = { elite = DRAGON_GOLD, worldboss = DRAGON_GOLD, rare = DRAGON_SILVER, rareelite = DRAGON_SILVER }
 
 local function CreateDragon(tooltip, picture)
-  local d = IS_FOREVER and DRAGON_FOREVER or DRAGON_RETAIL
+  local d = ns.isForever and DRAGON_FOREVER or DRAGON_RETAIL
   local scale = MEDALLION_SIZE * Media.medallion.hole / DRAGON_PORTRAIT
   local dragon = NewTexture(tooltip, "OVERLAY", 7)
   dragon:SetSize(d.width * scale, d.height * scale)
@@ -1035,10 +1034,10 @@ end
 
 -- Realm info (options): the language, type, and realm with its connected
 -- realms, added at the end of player tooltips. The data is LibRealmInfo's
--- (bundled), which knows retail and Classic realms: nothing on clients or
--- realms it doesn't know (e.g. WoW Forever). Not in Compact (the options
--- keep their saved values).
-local RealmInfo = LibStub and LibStub("LibRealmInfo", true)
+-- (bundled), which knows retail and Classic realms: nothing on realms it
+-- doesn't know. Never on WoW Forever, whose servers aren't realms like those
+-- (no cross-server). Not in Compact (the options keep their saved values).
+local RealmInfo = not ns.isForever and LibStub and LibStub("LibRealmInfo", true)
 local LABEL_COLOR = { r = 1, g = 0.82, b = 0 }
 local VALUE_COLOR = { r = 1, g = 1, b = 1 }
 -- In English: the tooltip fonts of most clients can't draw Korean or

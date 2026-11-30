@@ -70,10 +70,19 @@ local function Register(layoutCategory, layout)
   Checkbox("frameHint", "Right-Click Hint", "Show the green \"<Right click for Frame Settings>\" line on the tooltips of unit frames (your portrait, target, party...).")
 
   Header("Realm Info")
-  local REALM_NOTE = " Only for realms the game version is known for (not WoW Forever), and not in Compact."
-  Checkbox("realmLanguage", "Realm Language", "Show the language of the player's realm." .. REALM_NOTE)
-  Checkbox("realmType", "Realm Type", "Show the type of the player's realm (PvE, PvP, RP...)." .. REALM_NOTE)
-  Checkbox("realmName", "Realm and Connected Realms", "Show the player's realm and the realms connected to it." .. REALM_NOTE)
+  local REALM_NOTE = ns.isForever and " Not available on WoW Forever."
+    or " Only for realms the game version is known for, and not in Compact."
+  local function RealmCheckbox(...)
+    local initializer = Checkbox(...)
+    if ns.isForever then
+      initializer:AddModifyPredicate(function()
+        return false
+      end)
+    end
+  end
+  RealmCheckbox("realmLanguage", "Realm Language", "Show the language of the player's realm." .. REALM_NOTE)
+  RealmCheckbox("realmType", "Realm Type", "Show the type of the player's realm (PvE, PvP, RP...)." .. REALM_NOTE)
+  RealmCheckbox("realmName", "Realm and Connected Realms", "Show the player's realm and the realms connected to it." .. REALM_NOTE)
 
   Header("Size and Position")
   Checkbox("compact", "Compact", "A smaller tooltip: no minimum width and no separator. Players get two lines (faction logo, name and level (on the portrait when it shows), then PvP, race and guild or faction), and the portrait medallion moves to the left edge.")
@@ -114,6 +123,12 @@ loader:SetScript("OnEvent", function(self, _, name)
   -- Options that were removed from the panel: back to their defaults.
   for _, key in ipairs({ "showSeparator", "separatorWidth", "separatorSpacing", "showLogo", "logoSize" }) do
     NicerTooltipDB[key] = nil
+  end
+  -- Options that are disabled on WoW Forever: shown unchecked there.
+  if ns.isForever then
+    for _, key in ipairs({ "realmLanguage", "realmType", "realmName" }) do
+      NicerTooltipDB[key] = nil
+    end
   end
   ns.db = setmetatable(NicerTooltipDB, { __index = ns.defaults })
 

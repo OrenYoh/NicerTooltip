@@ -9,7 +9,7 @@
 <li>Background opacity and brightness you can adjust, and themed art that can be resized or hidden.</li>
 <li>A portrait medallion on players and creatures, showing their portrait (with their level and class icon in small badges) or class icon (or nothing at all). On Retail and WoW Forever, a dragon surrounds it on elite (gold) and rare (silver) creatures.</li>
 <li>Optionally show the level of players and creatures next to their name.</li>
-<li>Optionally show a player's realm, its language and type, and the realms connected to it.</li>
+<li>Optionally show a player's realm, its language and type, and the realms connected to it (not on WoW Forever).</li>
 <li>A Compact mode for a smaller, tidier tooltip.</li>
 <li>A minimum tooltip width, so tooltips don't change size all the time.</li>
 <li>Tooltips can follow your mouse cursor instead of staying in the corner of the screen.</li>

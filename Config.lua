@@ -1,5 +1,8 @@
 local addonName, ns = ...
 
+-- WoW Forever (interface 16xxx).
+ns.isForever = math.floor((select(4, GetBuildInfo())) / 1000) == 16
+
 -- Option defaults. ns.db falls back to these until the saved variables are
 -- loaded (Options.lua), and for any option missing from them.
 ns.defaults = {
@@ -19,10 +22,11 @@ ns.defaults = {
   showLevel = false,    -- "Name (60)" on units
   portrait = "portrait", -- medallion on unit tooltips: "portrait", "class" (icon) or "hide"
   frameHint = false,    -- unit frames' "<Right click for Frame Settings>" line
-  -- Realm info on player tooltips (where LibRealmInfo knows the realm; not in Compact)
-  realmLanguage = true,
-  realmType = true,
-  realmName = true,     -- the realm and its connected realms
+  -- Realm info on player tooltips (where LibRealmInfo knows the realm; not in
+  -- Compact, and not on WoW Forever, where its options are disabled)
+  realmLanguage = not ns.isForever,
+  realmType = not ns.isForever,
+  realmName = not ns.isForever, -- the realm and its connected realms
   -- Size and position
   minWidth = 280,
   compact = false,      -- smaller unit tooltips, no minimum width or separator
