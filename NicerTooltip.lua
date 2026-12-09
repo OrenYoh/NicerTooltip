@@ -576,8 +576,11 @@ local function ApplyGap(skin, tooltip)
     return false
   end
   local text = safe(line:GetText())
+  -- No title to separate when line 1 is blank: tooltips holding a frame
+  -- (GameTooltip_InsertFrame, e.g. crafting order rewards) are blank " "
+  -- lines with the frame anchored on line 1, the separator crossed it.
   skin.separator = db().showSeparator and not db().compact and not NO_SEPARATOR[tooltip:GetName()]
-    and tooltip:NumLines() >= 2 and text ~= nil and text ~= ""
+    and tooltip:NumLines() >= 2 and text ~= nil and text:find("%S") ~= nil
 
   -- The separator's breathing room: extra spacing between the name and the
   -- empty gap line. Put back Blizzard's spacing on tooltips without one.
@@ -1142,7 +1145,30 @@ local function IsSpellTooltip(tooltip)
   return safe(spellID) ~= nil
 end
 
+-- Crafting order rewards (retail): a panel of reward items put in the
+-- tooltip with GameTooltip_InsertFrame (listed in tooltip.insertedFrames),
+-- without an item set on the tooltip. Its rows use Blizzard's reward
+-- tooltip mixin (Blizzard_Professions, loaded on demand).
+local function HasRewardFrame(tooltip)
+  local frames = tooltip.insertedFrames
+  local mixin = ProfessionsCrafterOrderRewardTooltipMixin
+  if type(frames) ~= "table" or not mixin then
+    return false
+  end
+  for _, frame in ipairs(frames) do
+    for _, child in ipairs({ frame:GetChildren() }) do
+      if child.SetReward == mixin.SetReward then
+        return true
+      end
+    end
+  end
+  return false
+end
+
 local function IsItemTooltip(tooltip)
+  if HasRewardFrame(tooltip) or (skins[tooltip] and skins[tooltip].reagentItem) then
+    return true
+  end
   if not tooltip.GetItem then
     return false
   end
@@ -1342,6 +1368,7 @@ local function OnCleared(tooltip)
     skin.levelBadge = false
     skin.compactLine = nil
     skin.realmInfo = nil
+    skin.reagentItem = nil
     skin.picture:Hide()
     skin.ring:Hide()
     skin.dragon:Hide()
@@ -1536,6 +1563,34 @@ for tooltip in pairs(skins) do
       harmful = OwnerIsDebuff(self)
     end
     SetAura(self, harmful and "debuff" or "buff")
+  end)
+end
+
+-- Profession reagents in optional and finishing slots (sparks...) and their
+-- flyout: Blizzard writes the item's name as a plain title
+-- (Professions.AddTooltipInfo), no item is set on the tooltip. Marked as an
+-- item until the tooltip is cleared; the caller shows it afterwards.
+-- Blizzard_ProfessionsTemplates is loaded on demand.
+local function HookReagentTooltips()
+  if not (Professions and Professions.AddTooltipInfo) then
+    return false
+  end
+  hooksecurefunc(Professions, "AddTooltipInfo", function(reagent, tooltip)
+    local skin = skins[tooltip]
+    if skin and type(reagent) == "table" and not reagent.currencyID then
+      skin.reagentItem = true
+    end
+  end)
+  return true
+end
+
+if not HookReagentTooltips() then
+  local reagentWatcher = CreateFrame("Frame")
+  reagentWatcher:RegisterEvent("ADDON_LOADED")
+  reagentWatcher:SetScript("OnEvent", function(self, _, name)
+    if name == "Blizzard_ProfessionsTemplates" and HookReagentTooltips() then
+      self:UnregisterEvent("ADDON_LOADED")
+    end
   end)
 end
 
