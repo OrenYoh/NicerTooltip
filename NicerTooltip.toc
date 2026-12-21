@@ -1,9 +1,9 @@
-## Interface: 120105, 50504, 40402, 38002, 30405, 20506, 16001, 11509
+## Interface: 120107, 50504, 40402, 38002, 30405, 20506, 16001, 11509
 ## Title: Nicer Tooltip
 ## Category: Tooltip
 ## Notes: Gives tooltips an ornate frame with themed backgrounds.
 ## Author: OrenYoh
-## Version: 2.3.0
+## Version: 2.3.1
 ## IconTexture: Interface\Icons\INV_Misc_Note_01
 ## SavedVariables: NicerTooltipDB
 ## X-Curse-Project-ID: 1793783
